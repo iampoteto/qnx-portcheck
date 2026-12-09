@@ -4,7 +4,7 @@ Port Linux C/C++ code to **QNX SDP 8.0** with a coding agent, and prove each por
 
 It has three parts:
 
-1. **`qnx-portcheck scan`**: a static scanner with 44 rules. Each rule maps a Linux-only API, header, `/proc` path or link flag to its QNX 8.0 equivalent and cites the QNX documentation.
+1. **`qnx-portcheck scan`**: a static scanner with 47 rules. Each rule maps a Linux-only API, header, `/proc` path or link flag to its QNX 8.0 equivalent and cites the QNX documentation.
 2. **`qnx-port-mcp`**: an MCP server. It gives an agent (Claude Code or any MCP client) a closed loop: *scan → look up the QNX API → patch → build with `qcc` → run on a QNX target → read the output*.
 3. **`skills/qnx-port`**: the porting workflow the agent follows. It guards changes with `#if defined(__QNX__)`, never deletes the Linux path, records `uname` from the target, and writes a PORTING.md log.
 
@@ -28,6 +28,16 @@ Exit code: 1 if there are error-level findings (change this with `--fail-on warn
 - **Per-OS backend files** (`linux.c`, `ae_kqueue.c`, `win32.h` …) are not scanned. The report lists them and tells you whether a QNX backend is needed or already exists.
 
 These rules were tuned against real projects. On libuv, the noise fell from 117 errors to 27, and the scanner points at the existing `src/unix/qnx.c`. On nlohmann/json there are 0 false errors. On libsodium, 0 errors: every Linux API is behind a feature test.
+
+## Worked example: LMDB on QNX 8.0
+
+[`examples/lmdb`](examples/lmdb) ports LMDB 0.9.36. It **built** after one scanner fix, then **failed at runtime on the target**. Running on a real QNX 8.0 VM turned up three runtime behaviours that differ from Linux:
+
+- `mmap()` past EOF returns **ENXIO**.
+- There is **no unified buffer cache**: `pwrite()` is not visible through a `MAP_SHARED` map until `msync(MS_INVALIDATE)`.
+- Process-shared mutexes **survive their owner**, so re-init returns `EEXIST`.
+
+A 44-line patch fixes all three. LMDB's tests, a 4-process concurrent-writer test and a `kill -9` crash-recovery test all pass on QNX, and Linux is unchanged. All three behaviours are now scanner rules, so the next project gets them flagged before it is ever built. See [PORTING.md](examples/lmdb/PORTING.md).
 
 ## The agent loop (MCP)
 

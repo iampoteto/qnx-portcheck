@@ -1,0 +1,88 @@
+diff --git a/libraries/liblmdb/mdb.c b/libraries/liblmdb/mdb.c
+index d81cf21..ec0df7b 100644
+--- a/libraries/liblmdb/mdb.c
++++ b/libraries/liblmdb/mdb.c
+@@ -83,9 +83,11 @@
+ #define CACHEFLUSH(addr, bytes, cache)
+ #endif
+ 
+-#if defined(__OpenBSD__)
++#if defined(__OpenBSD__) || defined(__QNX__)
+ /* OpenBSD lacks a Unified Buffer Cache so it requires an explicit
+- * msync to make writes appear in the mmap.
++ * msync to make writes appear in the mmap. QNX behaves the same way:
++ * pwrite() data is not visible through a MAP_SHARED mapping until
++ * msync(MS_INVALIDATE).
+  */
+ #define MDB_Invalidate(env, pos, len)	msync((char *)env->me_map + pos, len, MS_INVALIDATE)
+ #else
+@@ -3924,6 +3926,10 @@ mdb_env_init_meta(MDB_env *env, MDB_meta *meta)
+ 	else
+ 		rc = ENOSPC;
+ 	free(p);
++	/* Without a unified buffer cache the map would still show the old
++	 * (zero) meta pages written above. */
++	if (rc == MDB_SUCCESS && env->me_map)
++		MDB_Invalidate(env, 0, psize * NUM_METAS);
+ 	return rc;
+ }
+ 
+@@ -4162,6 +4168,24 @@ mdb_env_map(MDB_env *env, void *addr)
+ 		if (ftruncate(env->me_fd, env->me_mapsize) < 0)
+ 			return ErrCode();
+ 	}
++#if defined(__QNX__)
++	/* QNX: mmap() fails with ENXIO when the range extends past EOF;
++	 * Linux and the BSDs allow it. Grow the data file to the map size
++	 * (never shrink it); a read-only env maps only what exists. */
++	else {
++		struct stat st;
++		if (fstat(env->me_fd, &st) < 0)
++			return ErrCode();
++		if (st.st_size < (off_t)env->me_mapsize) {
++			if (flags & MDB_RDONLY) {
++				if (st.st_size == 0)
++					return MDB_INVALID;
++				env->me_mapsize = st.st_size;
++			} else if (ftruncate(env->me_fd, env->me_mapsize) < 0)
++				return ErrCode();
++		}
++	}
++#endif
+ 	env->me_map = mmap(addr, env->me_mapsize, prot, mmap_flags,
+ 		env->me_fd, 0);
+ 	if (env->me_map == MAP_FAILED) {
+@@ -5028,6 +5052,14 @@ mdb_env_setup_locks(MDB_env *env, MDB_name *fname, int mode, int *excl)
+ 		 * it may skip the init and return EBUSY "seems someone already
+ 		 * inited" or EINVAL "it was inited differently".
+ 		 */
++#if defined(__QNX__)
++		/* QNX keeps a kernel sync object for a process-shared mutex even after
++		 * its owner exits, so re-initializing the lock file's mutexes fails with
++		 * EEXIST and zeroing the memory does not help. Destroy them first; the
++		 * result is ignored (a fresh, all-zero lock file returns an error). */
++		(void) pthread_mutex_destroy(env->me_txns->mti_rmutex);
++		(void) pthread_mutex_destroy(env->me_txns->mti_wmutex);
++#endif
+ 		memset(env->me_txns->mti_rmutex, 0, sizeof(*env->me_txns->mti_rmutex));
+ 		memset(env->me_txns->mti_wmutex, 0, sizeof(*env->me_txns->mti_wmutex));
+ 
+@@ -5038,8 +5070,18 @@ mdb_env_setup_locks(MDB_env *env, MDB_name *fname, int mode, int *excl)
+ #ifdef MDB_ROBUST_SUPPORTED
+ 		if (!rc) rc = pthread_mutexattr_setrobust(&mattr, PTHREAD_MUTEX_ROBUST);
+ #endif
++#if defined(__QNX__)
++		/* A mutex its dead owner still held cannot be destroyed, and init then
++		 * reports EEXIST/EBUSY. The robust mutex is still usable: the next lock
++		 * returns EOWNERDEAD, which mdb_mutex_failed() already recovers. */
++# define MDB_QNX_MUTEX_INIT(m) \
++		((rc = pthread_mutex_init(m, &mattr)) == EEXIST || rc == EBUSY ? 0 : rc)
++		if (!rc) rc = MDB_QNX_MUTEX_INIT(env->me_txns->mti_rmutex);
++		if (!rc) rc = MDB_QNX_MUTEX_INIT(env->me_txns->mti_wmutex);
++#else
+ 		if (!rc) rc = pthread_mutex_init(env->me_txns->mti_rmutex, &mattr);
+ 		if (!rc) rc = pthread_mutex_init(env->me_txns->mti_wmutex, &mattr);
++#endif
+ 		pthread_mutexattr_destroy(&mattr);
+ 		if (rc)
+ 			goto fail;

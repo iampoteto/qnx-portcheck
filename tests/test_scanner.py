@@ -84,3 +84,45 @@ def test_sarif_is_valid_shape(tmp_path):
 def test_every_rule_compiles_and_has_guidance():
     for r in RULES:
         assert r.rx.pattern and r.qnx and r.severity in {"error", "warning", "info"}
+
+
+def test_macro_defined_under_linux_guard_is_os_guard(tmp_path):
+    write(tmp_path, "a.c", """
+        #if defined(__linux) && !defined(WORKS)
+        #define BROKEN_SYNC
+        #endif
+        #ifdef BROKEN_SYNC
+        #include <sys/vfs.h>
+        int f(int fd){ struct statfs st; return fstatfs(fd, &st); }
+        #endif
+    """)
+    assert scan(tmp_path, RULES) == []
+
+
+def test_ifdef_feature_constant_downgrades_to_info(tmp_path):
+    write(tmp_path, "a.c", """
+        #ifdef MADV_RANDOM
+        void f(void *p){ madvise(p, 4096, MADV_RANDOM); }
+        #endif
+    """)
+    assert {f.severity for f in scan(tmp_path, RULES)} == {"info"}
+
+
+def test_else_of_linux_guard_is_what_qnx_compiles(tmp_path):
+    write(tmp_path, "a.c", """
+        #ifdef __linux__
+        int a(void){ return 0; }
+        #else
+        int b(void){ return sendfile(1, 2, 0, 3); }
+        #endif
+    """)
+    assert ids(scan(tmp_path, RULES)) == ["sendfile"]
+
+
+def test_not_defined_linux_branch_is_scanned(tmp_path):
+    write(tmp_path, "a.c", """
+        #if !defined(__linux__)
+        int b(void){ return sendfile(1, 2, 0, 3); }
+        #endif
+    """)
+    assert ids(scan(tmp_path, RULES)) == ["sendfile"]

@@ -1,6 +1,6 @@
 {
  "version": 1,
- "source": "QNX SDP 8.0 docs, QNX Porting Guide (fetched 2026-12-09)",
+ "source": "QNX SDP 8.0 docs, QNX Porting Guide, and behaviour verified on a QNX 8.0 x86_64 target (2026-12-09)",
  "rules": [
   {
    "id": "epoll",
@@ -397,6 +397,33 @@
    "qnx": "Add an `if(QNX)` / CMAKE_SYSTEM_NAME STREQUAL \"QNX\" branch.",
    "docs": "https://www.qnx.com/developers/docs/qnxeverywhere/com.qnx.doc.qpg/topic/port_CMake.html",
    "files": "build"
+  },
+  {
+   "id": "mmap-past-eof",
+   "pattern": "\\bmmap(64)?\\s*\\((?![^;]*MAP_ANON)[^;]*(\\bMAP_SHARED\\b|\\b\\w*fd\\b|\\bfileno\\s*\\()",
+   "severity": "warning",
+   "title": "file mmap(): QNX fails with ENXIO if the range extends past EOF (Linux allows it)",
+   "qnx": "Make sure the file is at least as long as the mapping (ftruncate() first), or map only st_size bytes. Verified on QNX 8.0: an empty file mapped for 1 MB returns ENXIO.",
+   "docs": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/m/mmap.html",
+   "files": "source"
+  },
+  {
+   "id": "no-unified-buffer-cache",
+   "pattern": "\\bp?write(v)?\\s*\\(\\s*(\\w+->)?(me_fd|fd|\\w*_fd)\\b",
+   "severity": "info",
+   "title": "write() to a file you also mmap(MAP_SHARED)? QNX has no unified buffer cache",
+   "qnx": "On QNX, data written with write()/pwrite() is not visible through an existing MAP_SHARED mapping until msync(addr, len, MS_INVALIDATE), as on OpenBSD; fsync() is not enough. Verified on QNX 8.0.",
+   "docs": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/m/msync.html",
+   "files": "source"
+  },
+  {
+   "id": "pshared-mutex-reinit",
+   "pattern": "\\bpthread_mutexattr_setpshared\\s*\\([^)]*PTHREAD_PROCESS_SHARED",
+   "severity": "warning",
+   "title": "process-shared mutex in a file or shm: re-init after a crash fails on QNX",
+   "qnx": "QNX keeps the kernel sync object after the owner exits: pthread_mutex_init() on that memory returns EEXIST, even after memset(0). Call pthread_mutex_destroy() first; if the dead owner held it, accept EEXIST/EBUSY and rely on the robust mutex returning EOWNERDEAD. Verified on QNX 8.0.",
+   "docs": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/p/pthread_mutex_init.html",
+   "files": "source"
   }
  ]
 }

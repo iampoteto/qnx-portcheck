@@ -89,41 +89,95 @@ def iter_files(root: Path, exclude: list[str]):
                 yield p, "build"
 
 
+_OS_RX = re.compile(r"__QNX(NTO)?__|\bQNX\b|__linux(__)?\b|\blinux\b|__gnu_linux__|__GLIBC__|__ANDROID__")
+_DEFINE_RX = re.compile(r"^\s*#\s*define\s+([A-Za-z_]\w*)")
+_IFDEF_RX = re.compile(r"^\s*#\s*if(n?def)\s+([A-Z][A-Z0-9_]+)\b")
+
+
+def os_derived_macros(lines: list[str]) -> set[str]:
+    """Macros #defined only inside an OS-specific block, e.g. LMDB's
+    `#if defined(__linux) ... #define BROKEN_FDATASYNC`. Guards on them are OS guards."""
+    out = set()
+    for i, ln in enumerate(lines):
+        m = _DEFINE_RX.match(ln)
+        if m and guard_kind(lines, i) == "os":
+            out.add(m.group(1))
+    return out
+
+
 _FEATURE_MACRO_RX = re.compile(r"\b(HAVE|HAS|USE|ENABLE)_[A-Z0-9_]+\b|\bdefined\s*\(\s*(MADV|AT|SYS|O|SO|MSG|EPOLL|IN|SCHED|CPU|CLONE)_[A-Z0-9_]+")
 
 
-def guard_kind(lines: list[str], idx: int) -> str | None:
-    """Classify the innermost enclosing #if around line idx.
+_OTHER_OS_RX = re.compile(r"\b(_WIN32|_WIN64|__APPLE__|__MACH__|__FreeBSD__|__NetBSD__|__OpenBSD__|__DragonFly__|"
+                          r"__sun|__CYGWIN__|__MINGW32__|__MVS__|_AIX|__HAIKU__|__EMSCRIPTEN__|__Fuchsia__|__HAIKU__)\b")
+_NEGATED_RX = re.compile(r"!\s*defined\s*(\(\s*\w+\s*\)|\s+\w+)|^ifndef\s+\w+")
 
-    'os'      -> already conditional on QNX or on Linux/glibc (skip)
-    'feature' -> conditional on a feature-test macro (HAVE_FOO, defined(MADV_X)): the build system
-                 decides; on QNX it must detect the API as missing (downgrade to info)
-    None      -> unguarded
+
+def _classify(d: str, derived: frozenset) -> str | None:
+    pos = _NEGATED_RX.sub(" ", d)     # only positive conditions decide
+    if _OS_RX.search(pos) or _OTHER_OS_RX.search(pos) or (
+            derived and any(re.search(rf"\b{re.escape(m)}\b", pos) for m in derived)):
+        return "os"
+    if _FEATURE_MACRO_RX.search(d) or re.match(r"if(n?def)\s+[A-Z][A-Z0-9_]+\s*$", d):
+        return "feature"
+    return None
+
+
+_QNX_RX = re.compile(r"__QNX(NTO)?__|\bQNX\b")
+_NEG_LINUX_RX = re.compile(r"!\s*defined\s*\(?\s*(__linux(__)?|__gnu_linux__|__GLIBC__)|^ifndef\s+(__linux(__)?|__GLIBC__)\b")
+_NEG_QNX_RX = re.compile(r"!\s*defined\s*\(?\s*__QNX(NTO)?__|^ifndef\s+__QNX(NTO)?__")
+
+
+def guard_kind(lines: list[str], idx: int, derived: frozenset = frozenset()) -> str | None:
+    """Classify the preprocessor branch that contains line idx.
+
+    'os'      -> the branch is not compiled on QNX (another OS's branch, or the
+                 non-QNX side of a QNX check), or it is already the QNX branch: skip
+    'feature' -> selected by a feature-test macro (HAVE_FOO, #ifdef MADV_X): the build
+                 system decides; check that it detects the API as absent on QNX (info)
+    None      -> compiled on QNX unconditionally as far as we can tell
+    Walks outward through enclosing blocks until one of them decides.
     """
     depth = 0
+    own_seen = False      # have we classified the condition of our own branch at this level?
+    in_later_branch = False
     for j in range(idx - 1, -1, -1):
-        s = lines[j].strip()
-        if not s.startswith("#"):
+        st = lines[j].strip()
+        if not st.startswith("#"):
             continue
-        d = s[1:].lstrip()
+        d = st[1:].lstrip()
         if d.startswith("endif"):
             depth += 1
-        elif d.startswith("if"):
-            if depth == 0:
-                if re.search(r"__QNX(NTO)?__|\bQNX\b|__linux__|__gnu_linux__|__GLIBC__|__ANDROID__", d):
-                    return "os"
-                if _FEATURE_MACRO_RX.search(d):
-                    return "feature"
-                # innermost guard is something else (e.g. an arch check): look further out
+            continue
+        if depth > 0:
+            if d.startswith("if"):
+                depth -= 1
+            continue
+        # depth == 0: a directive of the block that encloses us
+        is_if = d.startswith("if")
+        is_elif = d.startswith("elif")
+        is_else = d.startswith("else")
+        if not (is_if or is_elif or is_else):
+            continue
+        if not own_seen:
+            if is_else:
+                own_seen, in_later_branch = True, True
                 continue
-            depth -= 1
-        elif d.startswith(("elif", "else")) and depth == 0:
-            # inside a later branch: the condition that selects this branch is on the elif line itself
-            if d.startswith("elif"):
-                if re.search(r"__QNX(NTO)?__|__linux__|__gnu_linux__|__GLIBC__|__ANDROID__", d):
-                    return "os"
-                if _FEATURE_MACRO_RX.search(d):
-                    return "feature"
+            # #if/#elif that selects our branch
+            own_seen = True
+            in_later_branch = is_elif
+            if _NEG_QNX_RX.search(d):
+                return "os"
+            if not _NEG_LINUX_RX.search(d):
+                k = _classify(d, derived)
+                if k:
+                    return k
+        else:
+            # an earlier sibling: we run only when it was false
+            if in_later_branch and _QNX_RX.search(d) and not _NEG_QNX_RX.search(d):
+                return "os"   # #if __QNX__ ... #else <us>: not compiled on QNX
+        if is_if:
+            own_seen = in_later_branch = False   # step out to the enclosing block
     return None
 
 
@@ -154,6 +208,7 @@ def scan(root: Path, rules: list[Rule], exclude: list[str] | None = None,
         text = strip_comments(raw) if kind == "source" else raw
         lines = text.splitlines()
         raw_lines = raw.splitlines()
+        derived = frozenset(os_derived_macros(lines)) if kind == "source" else frozenset()
         for rule in rules:
             if rule.files != kind:
                 continue
@@ -163,7 +218,7 @@ def scan(root: Path, rules: list[Rule], exclude: list[str] | None = None,
                 if kind == "source" and not include_guarded:
                     if _PP_COND_RX.match(lines[line_no]):
                         continue
-                    g = guard_kind(lines, line_no)
+                    g = guard_kind(lines, line_no, derived)
                     if g == "os":
                         continue
                     if g == "feature" and severity != "info":

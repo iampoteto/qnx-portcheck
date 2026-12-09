@@ -54,8 +54,27 @@ def run(cmd: list[str] | str, cwd: Path | None = None, timeout: int = 900, env: 
                       f"timed out after {timeout}s", cmd if shell else shlex.join(cmd))
 
 
+LD_MISSING_LIB_RX = re.compile(r"ld: cannot find -l(?P<lib>[\w+.-]+)")
+LD_UNDEF_RX = re.compile(r"(?P<file>[^:\s]+):(?:\([^)]*\))?:? ?undefined reference to `(?P<sym>[^']+)'")
+LIB_HINTS = {
+    "dl": "QNX has dlopen()/dlsym() in libc: drop -ldl for QNX (e.g. pass LDL= or guard it in CMake with if(NOT QNX)).",
+    "rt": "QNX has the POSIX realtime API in libc: drop -lrt.",
+    "pthread": "pthreads are in QNX libc: drop -lpthread (qcc also ignores -pthread).",
+    "anl": "getaddrinfo_a()/libanl does not exist on QNX.",
+}
+
+
 def parse_diagnostics(output: str, max_items: int = 60) -> list[dict]:
     diags = []
+    for m in LD_MISSING_LIB_RX.finditer(output):
+        lib = m["lib"]
+        diags.append({"file": "<link>", "line": 0, "col": 0, "kind": "error",
+                      "message": f"linker cannot find -l{lib}",
+                      "hint": LIB_HINTS.get(lib, "library not in the QNX target sysroot: port it or drop it")})
+    for m in LD_UNDEF_RX.finditer(output):
+        diags.append({"file": m["file"], "line": 0, "col": 0, "kind": "error",
+                      "message": f"undefined reference to {m['sym']}",
+                      "hint": "symbol not in QNX libs: try qnx_lookup on it, or add -lsocket / -lm"})
     for m in DIAG_RX.finditer(output):
         diags.append({"file": m["file"], "line": int(m["line"]), "col": int(m["col"] or 0),
                       "kind": m["kind"], "message": m["msg"].strip()})
