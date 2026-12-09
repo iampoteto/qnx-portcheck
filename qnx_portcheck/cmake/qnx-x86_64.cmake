@@ -21,3 +21,8 @@ set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
 set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
+
+# Expose POSIX/QNX declarations even under strict -std=c++17/-std=c11 (CMAKE_*_EXTENSIONS OFF);
+# without it strdup(), close(), rmdir() ... are "not declared in this scope" on QNX.
+set(CMAKE_C_FLAGS_INIT "-D_QNX_SOURCE")
+set(CMAKE_CXX_FLAGS_INIT "-D_QNX_SOURCE")

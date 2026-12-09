@@ -41,6 +41,9 @@ These rules were tuned against real projects. On libuv, the noise fell from 117 
 
 A 44-line patch fixes all three. LMDB's tests, a 4-process concurrent-writer test and a `kill -9` crash-recovery test all pass on QNX, and Linux is unchanged. All three behaviours are now scanner rules, so the next project gets them flagged before it is ever built. See [PORTING.md](examples/lmdb/PORTING.md).
 
+### Second example: leveldb, no source changes
+[`examples/leveldb`](examples/leveldb): `qnx_build` hit `'strdup' was not declared` under strict `-std=c++17`. The QNX fix is `-D_QNX_SOURCE`, which the toolchain files now set. After that, all 211 `leveldb_tests`, `c_test` and the 7 `env_posix_test` tests pass on QNX 8.0.
+
 ## The agent loop (MCP)
 
 ```sh

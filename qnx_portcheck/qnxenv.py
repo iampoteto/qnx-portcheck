@@ -52,6 +52,9 @@ def run(cmd: list[str] | str, cwd: Path | None = None, timeout: int = 900, env: 
     except subprocess.TimeoutExpired as e:
         return Result(False, -1, (e.stdout or b"").decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or ""),
                       f"timed out after {timeout}s", cmd if shell else shlex.join(cmd))
+    except FileNotFoundError as e:
+        return Result(False, 127, "", f"command not found: {e.filename} (install it on the host)",
+                      cmd if shell else shlex.join(cmd))
 
 
 LD_MISSING_LIB_RX = re.compile(r"ld: cannot find -l(?P<lib>[\w+.-]+)")
@@ -62,6 +65,19 @@ LIB_HINTS = {
     "pthread": "pthreads are in QNX libc: drop -lpthread (qcc also ignores -pthread).",
     "anl": "getaddrinfo_a()/libanl does not exist on QNX.",
 }
+
+
+POSIX_UNDECLARED = {"strdup", "strndup", "close", "read", "write", "unlink", "rmdir", "fileno", "fdopen", "getpid",
+                    "usleep", "pread", "pwrite", "fsync", "ftruncate", "mkstemp", "realpath", "strcasecmp",
+                    "strtok_r", "localtime_r", "gmtime_r", "setenv", "unsetenv", "popen", "pclose", "isatty"}
+
+
+def _hint_for(msg: str) -> str | None:
+    m = re.search(r"'(\w+)' was not declared|implicit declaration of function '(\w+)'|no matching function for call to '(stat)::", msg)
+    if m and (m.group(1) or m.group(2) or m.group(3)) in POSIX_UNDECLARED | {"stat"}:
+        return ("QNX headers hide POSIX declarations under strict -std=c++NN/cNN: define _QNX_SOURCE "
+                "(the bundled CMake toolchain does), or use -std=gnu++NN.")
+    return None
 
 
 def parse_diagnostics(output: str, max_items: int = 60) -> list[dict]:
@@ -76,8 +92,12 @@ def parse_diagnostics(output: str, max_items: int = 60) -> list[dict]:
                       "message": f"undefined reference to {m['sym']}",
                       "hint": "symbol not in QNX libs: try qnx_lookup on it, or add -lsocket / -lm"})
     for m in DIAG_RX.finditer(output):
-        diags.append({"file": m["file"], "line": int(m["line"]), "col": int(m["col"] or 0),
-                      "kind": m["kind"], "message": m["msg"].strip()})
+        d = {"file": m["file"], "line": int(m["line"]), "col": int(m["col"] or 0),
+             "kind": m["kind"], "message": m["msg"].strip()}
+        h = _hint_for(d["message"])
+        if h:
+            d["hint"] = h
+        diags.append(d)
         if len(diags) >= max_items:
             break
     return diags
