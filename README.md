@@ -29,6 +29,8 @@ Exit code: 1 if there are error-level findings (change this with `--fail-on warn
 
 These rules were tuned against real projects. On libuv, the noise fell from 117 errors to 27, and the scanner points at the existing `src/unix/qnx.c`. On nlohmann/json there are 0 false errors. On libsodium, 0 errors: every Linux API is behind a feature test.
 
+**New to QNX? Start with the [codelab](docs/codelab.md):** install SDP 8.0 headless, boot a QNX VM, port LMDB, and hand the loop to an agent, in about 60 minutes.
+
 ## Worked example: LMDB on QNX 8.0
 
 [`examples/lmdb`](examples/lmdb) ports LMDB 0.9.36. It **built unchanged**, then **failed at runtime on the target**. Running on a real QNX 8.0 VM turned up three runtime behaviours that differ from Linux:

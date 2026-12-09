@@ -28,6 +28,7 @@ async def main():
                 res = await s.call_tool(name, args)
                 text = res.content[0].text
                 show(name, args, text, keys, n)
+                await asyncio.sleep(float(os.environ.get("DEMO_PAUSE", "0")))
                 return json.loads(text) if text.startswith(("{", "[")) else text
             await call("qnx_sdp_status", n=300)
             await call("qnx_lookup", api="pthread_mutexattr_setpshared", n=500)
