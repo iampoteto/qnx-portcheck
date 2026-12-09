@@ -31,7 +31,7 @@ These rules were tuned against real projects. On libuv, the noise fell from 117 
 
 ## Worked example: LMDB on QNX 8.0
 
-[`examples/lmdb`](examples/lmdb) ports LMDB 0.9.36. It **built** after one scanner fix, then **failed at runtime on the target**. Running on a real QNX 8.0 VM turned up three runtime behaviours that differ from Linux:
+[`examples/lmdb`](examples/lmdb) ports LMDB 0.9.36. It **built unchanged**, then **failed at runtime on the target**. Running on a real QNX 8.0 VM turned up three runtime behaviours that differ from Linux:
 
 - `mmap()` past EOF returns **ENXIO**.
 - There is **no unified buffer cache**: `pwrite()` is not visible through a `MAP_SHARED` map until `msync(MS_INVALIDATE)`.

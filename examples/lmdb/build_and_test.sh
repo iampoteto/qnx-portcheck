@@ -12,7 +12,7 @@ LMDB_REV=a69ce886a57ff75a8e8b88b93780a2228e324ba5   # mdb.RE/0.9 (0.9.36)
 case $ARCH in x86_64) V=gcc_ntox86_64; AR=ntox86_64-ar;; aarch64le) V=gcc_ntoaarch64le; AR=ntoaarch64-ar;; *) echo "arch?"; exit 2;; esac
 cd "$WORK/lmdb/libraries/liblmdb"
 make clean >/dev/null
-# LDL= : QNX has dlopen() in libc and no libdl
+# LDL= : harmless on 0.9; needed on mdb.master3 (QNX has dlopen() in libc, no libdl)
 make -j"$(nproc)" CC="qcc -V$V" AR=$AR LDL= all mtest mtest2 mtest3 mtest4 mtest5
 qcc -V$V -I. "$HERE/lmdb_stress.c" liblmdb.a -o lmdb_stress
 echo "built for $ARCH: $(ls mdb_stat mdb_dump mdb_load mdb_copy liblmdb.a liblmdb.so | tr '\n' ' ')"

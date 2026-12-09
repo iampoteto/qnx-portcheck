@@ -5,16 +5,16 @@ Patch: [`0001-lmdb-support-QNX-8.0.patch`](0001-lmdb-support-QNX-8.0.patch). It 
 
 Targets: QNX SDP 8.0 with qcc 12.2.0. x86_64 was built and tested on a QEMU/KVM target (`QNX qnx8 8.0.0 x86pc x86_64`). aarch64le was built only.
 
-## 1. Static scan
+## 1. Static scan, before the target taught us anything
 
-`qnx-portcheck scan lmdb` flagged:
+With the v0.1 rules (documentation only), the scan of LMDB looked clean on the stable branch:
 
 | finding | where | outcome |
 |---|---|---|
-| `link-rt-dl` | Makefile `LDL = -ldl` | **real**: `ld: cannot find -ldl`. QNX has `dlopen()` in libc. Fixed by building with `LDL=`. |
-| `statfs`, `madvise` (v0.1 of the rules) | mdb.c | **false positives**: guarded by `BROKEN_FDATASYNC`, which is only defined under `#if defined(__linux)`. After this, the scanner learned to follow macros that are defined under OS guards. |
+| `statfs`, `madvise` | mdb.c | **false positives**: guarded by `BROKEN_FDATASYNC`, which is defined only under `#if defined(__linux)`, and by `#ifdef MADV_RANDOM`. The scanner now follows macros defined under OS guards, and it treats `#ifdef FEATURE` as a feature test. |
+| `link-rt-dl` | Makefile `LDL = -ldl` (the `mdb.master3` dev branch only) | **real**: `ld: cannot find -ldl`, because QNX has `dlopen()` in libc. It was fixed with `LDL=`. The 0.9 branch does not link libdl. |
 
-It built cleanly on the first try after that. **Then it failed at runtime on the target**: `mdb_env_open: No such device or address`.
+The 0.9 branch built cleanly for QNX on the first try. **Then it failed at runtime on the target**: `mdb_env_open: No such device or address`.
 
 ## 2. What the target showed: three QNX 8.0 behaviours
 
@@ -51,7 +51,13 @@ This was repeated three times back to back. On Linux, the patched tree passes `m
 
 ## 5. Feeding it back into the tool
 
-All three behaviours are now scanner rules: `mmap-past-eof`, `no-unified-buffer-cache` and `pshared-mutex-reinit`. Rescanning stock LMDB now points at each of the lines the patch changes, before anyone builds it.
+All three behaviours are now scanner rules: `mmap-past-eof`, `no-unified-buffer-cache` and `pshared-mutex-reinit`. Scanning stock LMDB 0.9 again now points at the lines the patch changes, before anyone builds it:
+
+```
+mdb.c:4165: warning: [mmap-past-eof] file mmap(): QNX fails with ENXIO if the range extends past EOF
+mdb.c:5037: warning: [pshared-mutex-reinit] process-shared mutex in a file or shm: re-init after a crash fails on QNX
+mdb.c:3897: info: [no-unified-buffer-cache] write() to a file you also mmap(MAP_SHARED)?   <- mdb_env_init_meta
+```
 
 ## Reproduce
 

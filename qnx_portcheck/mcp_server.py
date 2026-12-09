@@ -7,6 +7,7 @@ Add to Claude Code:  claude mcp add --transport stdio qnx-port -- python -m qnx_
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 try:  # mcp >= 2
@@ -45,7 +46,8 @@ def portcheck_scan(path: str, include_guarded: bool = False, max_findings: int =
 def qnx_lookup(api: str) -> str:
     """Look up a Linux API, header or path (e.g. 'epoll_wait', 'sys/inotify.h', '/proc/self/exe')
     and return whether QNX 8.0 has it and what to use instead."""
-    hits = [r for r in RULES if r.rx.search(api) or api.lower() in (r.id + " " + r.title).lower()]
+    hits = [r for r in RULES if r.rx.search(api) or api.lower() in (r.id + " " + r.title).lower()
+            or (len(api) > 3 and re.search(rf"\b{re.escape(api)}\b", r.pattern.replace("\\b", " ").replace("\\s", " ")))]
     if not hits:
         return json.dumps({"api": api, "known": False,
                            "note": "Not in the rule base; it is probably POSIX and available. "
@@ -62,12 +64,14 @@ def qnx_sdp_status() -> str:
 
 
 @server.tool()
-def qnx_build(path: str, arch: str = "x86_64", system: str = "auto", cmake_args: list[str] | None = None) -> str:
+def qnx_build(path: str, arch: str = "x86_64", system: str = "auto", cmake_args: list[str] | None = None,
+              make_args: list[str] | None = None) -> str:
     """Cross-compile a project for QNX 8.0 with the SDP toolchain (CMake or make).
-    Returns parsed compiler diagnostics so they can be fixed one by one."""
+    cmake_args go to the CMake configure step; make_args are make targets/variables (e.g. ["LDL=", "all"]).
+    Returns parsed compiler and linker diagnostics, each with a QNX hint where known."""
     if arch not in qnxenv.ARCH_TO_V:
         return json.dumps({"error": f"arch must be one of {sorted(qnxenv.ARCH_TO_V)}"})
-    return json.dumps(qnxenv.build(Path(path).expanduser(), arch, system, extra=cmake_args), indent=1)
+    return json.dumps(qnxenv.build(Path(path).expanduser(), arch, system, extra=(cmake_args or []) + (make_args or [])), indent=1)
 
 
 @server.tool()
