@@ -1,0 +1,402 @@
+{
+ "version": 1,
+ "source": "QNX SDP 8.0 docs, QNX Porting Guide (fetched 2026-12-09)",
+ "rules": [
+  {
+   "id": "epoll",
+   "pattern": "\\bepoll_(create1?|ctl|wait|pwait2?)\\b|<sys/epoll\\.h>",
+   "severity": "error",
+   "title": "epoll is not in QNX 8.0 libc",
+   "qnx": "Use poll()/select(), or ionotify() with pulses; an add-on epoll exists at github.com/qnx-ports/epoll.",
+   "docs": "https://www.qnx.com/developers/docs/qnxeverywhere/com.qnx.doc.qpg/topic/porting_Deep_analysis.html",
+   "files": "source"
+  },
+  {
+   "id": "eventfd",
+   "pattern": "\\beventfd(_read|_write)?\\s*\\(|<sys/eventfd\\.h>",
+   "severity": "error",
+   "title": "eventfd is not available",
+   "qnx": "Write a small shim (QNX Porting Guide recommends one): a pipe2() self-pipe, or MsgSendPulse() to a channel.",
+   "docs": "https://www.qnx.com/developers/docs/qnxeverywhere/com.qnx.doc.qpg/topic/sysarch_Create_shim.html",
+   "files": "source"
+  },
+  {
+   "id": "signalfd",
+   "pattern": "\\bsignalfd\\s*\\(|<sys/signalfd\\.h>",
+   "severity": "error",
+   "title": "signalfd is not available",
+   "qnx": "Shim it: a thread blocked in sigwaitinfo() writing to a self-pipe, or SignalAction()/pulses.",
+   "docs": "https://www.qnx.com/developers/docs/qnxeverywhere/com.qnx.doc.qpg/topic/sysarch_Create_shim.html",
+   "files": "source"
+  },
+  {
+   "id": "timerfd",
+   "pattern": "\\btimerfd_(create|settime|gettime)\\b|<sys/timerfd\\.h>",
+   "severity": "error",
+   "title": "timerfd is not available",
+   "qnx": "Use timer_create() with SIGEV_PULSE delivered to a channel, or SIGEV_SIGNAL plus a self-pipe.",
+   "docs": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/t/timer_create.html",
+   "files": "source"
+  },
+  {
+   "id": "fanotify",
+   "pattern": "\\bfanotify_(init|mark)\\b|<sys/fanotify\\.h>",
+   "severity": "error",
+   "title": "fanotify is not available",
+   "qnx": "Use inotify (libfsnotify + fsevmgr).",
+   "docs": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/i/inotify_init.html",
+   "files": "source"
+  },
+  {
+   "id": "sendfile",
+   "pattern": "\\bsendfile(64)?\\s*\\(|<sys/sendfile\\.h>",
+   "severity": "error",
+   "title": "sendfile() is not available",
+   "qnx": "Use a read()/write() loop, or mmap() + write().",
+   "docs": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/lib-s.html",
+   "files": "source"
+  },
+  {
+   "id": "splice-tee",
+   "pattern": "\\b(splice|vmsplice|tee)\\s*\\(\\s*\\w+\\s*,\\s*[^,]*,\\s*\\w+\\s*,",
+   "severity": "error",
+   "title": "splice/tee/vmsplice are not available",
+   "qnx": "Copy in user space.",
+   "docs": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/lib-s.html",
+   "files": "source"
+  },
+  {
+   "id": "prctl",
+   "pattern": "\\bprctl\\s*\\(|<sys/prctl\\.h>",
+   "severity": "error",
+   "title": "prctl() is not available",
+   "qnx": "Thread names: pthread_setname_np(); process abilities: procmgr_ability(); other controls: ThreadCtl().",
+   "docs": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/t/threadctl.html",
+   "files": "source"
+  },
+  {
+   "id": "sched-affinity",
+   "pattern": "\\bsched_(set|get)affinity\\b|\\bpthread_(set|get)affinity_np\\b|\\bCPU_(SET|ZERO|ISSET)\\b",
+   "severity": "error",
+   "title": "Linux CPU-affinity API is not available",
+   "qnx": "ThreadCtl(_NTO_TCTL_RUNMASK, (void*)(uintptr_t)mask) from the target thread (bit n = CPU n), or pthread_cluster_set(); sched_getcpu() -> SchedGetCpuNum().",
+   "docs": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/t/threadctl.html",
+   "files": "source"
+  },
+  {
+   "id": "syscall",
+   "pattern": "\\bsyscall\\s*\\(|<sys/syscall\\.h>|\\bSYS_\\w+\\b|\\b__NR_\\w+\\b",
+   "severity": "error",
+   "title": "raw Linux syscalls do not exist on a microkernel",
+   "qnx": "Call the libc function, or the QNX kernel call (ThreadCtl, MsgSend, ...) directly.",
+   "docs": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/lib-s.html",
+   "files": "source"
+  },
+  {
+   "id": "clone",
+   "pattern": "\\bclone3?\\s*\\(\\s*\\w",
+   "severity": "error",
+   "title": "clone() is not available",
+   "qnx": "Use pthread_create(), posix_spawn()/spawn*() (preferred over fork on QNX), or fork().",
+   "docs": "https://www.qnx.com/developers/docs/qnxeverywhere/com.qnx.doc.qpg/topic/porting_Deep_analysis.html",
+   "files": "source"
+  },
+  {
+   "id": "namespaces",
+   "pattern": "\\b(unshare|setns|pivot_root)\\s*\\(|\\bCLONE_NEW\\w+",
+   "severity": "error",
+   "title": "Linux namespaces do not exist",
+   "qnx": "Redesign; QNX has its own container model.",
+   "docs": "",
+   "files": "source"
+  },
+  {
+   "id": "sysinfo",
+   "pattern": "\\bsysinfo\\s*\\(|<sys/sysinfo\\.h>",
+   "severity": "error",
+   "title": "sysinfo() is not available",
+   "qnx": "Use sysconf() and the system page (_syspage_ptr / SYSPAGE_ENTRY() in <sys/syspage.h>).",
+   "docs": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/s/_syspage_ptr.html",
+   "files": "source"
+  },
+  {
+   "id": "getauxval",
+   "pattern": "\\bgetauxval\\s*\\(",
+   "severity": "error",
+   "title": "getauxval() is not available",
+   "qnx": "Declare `extern auxv_t *_auxv;` (see <sys/auxv.h>) and walk it.",
+   "docs": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/a/_auxv.html",
+   "files": "source"
+  },
+  {
+   "id": "memfd",
+   "pattern": "\\bmemfd_create\\s*\\(",
+   "severity": "error",
+   "title": "memfd_create() is not available",
+   "qnx": "shm_open(SHM_ANON, O_RDWR|O_CREAT, 0600) gives an anonymous shared-memory object.",
+   "docs": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/s/shm_open.html",
+   "files": "source"
+  },
+  {
+   "id": "mremap",
+   "pattern": "\\bmremap\\s*\\(",
+   "severity": "error",
+   "title": "mremap() is not available",
+   "qnx": "munmap() + mmap() and copy.",
+   "docs": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/m/mmap.html",
+   "files": "source"
+  },
+  {
+   "id": "madvise",
+   "pattern": "\\bmadvise\\s*\\(|\\bMADV_\\w+",
+   "severity": "error",
+   "title": "Linux madvise() is not available",
+   "qnx": "posix_madvise() with POSIX_MADV_*; POSIX_MADV_DISCARD_NP is the QNX analogue of MADV_DONTNEED.",
+   "docs": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/p/posix_madvise.html",
+   "files": "source"
+  },
+  {
+   "id": "execinfo",
+   "pattern": "<execinfo\\.h>|\\bbacktrace(_symbols(_fd)?)?\\s*\\(",
+   "severity": "error",
+   "title": "<execinfo.h> backtrace() is not in libc",
+   "qnx": "Use QNX's backtrace library (bt_* API) or _Unwind_Backtrace from libgcc_s; or guard it out.",
+   "docs": "",
+   "files": "source"
+  },
+  {
+   "id": "dlinfo",
+   "pattern": "\\bdlinfo\\s*\\(",
+   "severity": "error",
+   "title": "dlinfo() is not available",
+   "qnx": "Use dladdr() or dl_iterate_phdr().",
+   "docs": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/d/dladdr.html",
+   "files": "source"
+  },
+  {
+   "id": "dup3",
+   "pattern": "\\bdup3\\s*\\(",
+   "severity": "error",
+   "title": "dup3() is not available",
+   "qnx": "fcntl(fd, F_DUPFD_CLOEXEC, ...) or dup2() + fcntl(F_SETFD, FD_CLOEXEC).",
+   "docs": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/f/fcntl.html",
+   "files": "source"
+  },
+  {
+   "id": "fallocate",
+   "pattern": "\\bfallocate(64)?\\s*\\(",
+   "severity": "error",
+   "title": "Linux fallocate() is not available",
+   "qnx": "posix_fallocate().",
+   "docs": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/p/posix_fallocate.html",
+   "files": "source"
+  },
+  {
+   "id": "statfs",
+   "pattern": "\\bf?statfs(64)?\\s*\\(|<sys/vfs\\.h>|<sys/statfs\\.h>",
+   "severity": "error",
+   "title": "statfs()/fstatfs() are not available",
+   "qnx": "statvfs()/fstatvfs() from <sys/statvfs.h>.",
+   "docs": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/s/statvfs.html",
+   "files": "source"
+  },
+  {
+   "id": "linux-headers",
+   "pattern": "<linux/[\\w/]+\\.h>",
+   "severity": "error",
+   "title": "Linux kernel UAPI headers do not exist",
+   "qnx": "Map each one: netlink -> routing sockets/sysctl (io-sock); input/video4linux have no direct equivalent.",
+   "docs": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.io_sock/topic/socket_api.html",
+   "files": "source"
+  },
+  {
+   "id": "kqueue",
+   "pattern": "\\bkqueue\\s*\\(|\\bkevent\\s*\\(|<sys/event\\.h>",
+   "severity": "error",
+   "title": "kqueue/kevent are not provided despite the BSD-based stack",
+   "qnx": "poll()/select(), ionotify(), or the qnx-ports epoll.",
+   "docs": "",
+   "files": "source"
+  },
+  {
+   "id": "error-h",
+   "pattern": "<error\\.h>|\\berror(_at_line)?\\s*\\(\\s*(EXIT_|[0-9]|\\w+\\s*,\\s*(errno|0)\\b)",
+   "severity": "error",
+   "title": "glibc error() / <error.h> is not available",
+   "qnx": "Use BSD <err.h>: err(), errx(), warn(), warnx().",
+   "docs": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/e/err.html",
+   "files": "source"
+  },
+  {
+   "id": "progname",
+   "pattern": "\\bprogram_invocation(_short)?_name\\b",
+   "severity": "error",
+   "title": "program_invocation_name is glibc-only",
+   "qnx": "getprogname() or `extern char *__progname;`.",
+   "docs": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/g/getprogname.html",
+   "files": "source"
+  },
+  {
+   "id": "proc-self",
+   "pattern": "\\\"/proc/self/(exe|maps|status|fd|cmdline|stat)\\b|\\\"/proc/%d/(exe|maps)",
+   "severity": "warning",
+   "title": "/proc layout differs from Linux",
+   "qnx": "/proc/<pid>/exefile is a text file holding the path (read() it, don't readlink()); no /proc/<pid>/maps (use /proc/<pid>/mappings or pmap). /proc is meant for debugging.",
+   "docs": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.prog/topic/process_proc_filesystem.html",
+   "files": "source"
+  },
+  {
+   "id": "proc-sys",
+   "pattern": "\\\"/proc/(meminfo|cpuinfo|loadavg|stat|uptime|sys/)",
+   "severity": "warning",
+   "title": "/proc/meminfo, /proc/cpuinfo etc. do not exist",
+   "qnx": "Read RAM/CPU data from the system page (_syspage_ptr, SYSPAGE_ENTRY()).",
+   "docs": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/s/_syspage_ptr.html",
+   "files": "source"
+  },
+  {
+   "id": "sys-paths",
+   "pattern": "\\\"/sys/(class|devices|bus|fs)/",
+   "severity": "warning",
+   "title": "sysfs does not exist on QNX",
+   "qnx": "Query the relevant resource manager or the system page instead.",
+   "docs": "",
+   "files": "source"
+  },
+  {
+   "id": "inotify",
+   "pattern": "\\binotify_(init1?|add_watch|rm_watch)\\b|<sys/inotify\\.h>",
+   "severity": "warning",
+   "title": "inotify is in libfsnotify, not libc",
+   "qnx": "Link -l fsnotify and make sure the fsevmgr service runs on the target.",
+   "docs": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/i/inotify_init.html",
+   "files": "source"
+  },
+  {
+   "id": "gettid",
+   "pattern": "\\bgettid\\s*\\(",
+   "severity": "warning",
+   "title": "gettid() is declared in <process.h>",
+   "qnx": "Include <process.h> on QNX (not <unistd.h>).",
+   "docs": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/g/gettid.html",
+   "files": "source"
+  },
+  {
+   "id": "sysconf-nproc",
+   "pattern": "_SC_NPROCESSORS_(ONLN|CONF)|_SC_PHYS_PAGES|get_nprocs(_conf)?\\s*\\(",
+   "severity": "warning",
+   "title": "CPU/RAM counts via sysconf are not documented on QNX 8.0",
+   "qnx": "Use _syspage_ptr->num_cpu and the syspage RAM entries; verify against your SDP headers.",
+   "docs": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/s/sysconf.html",
+   "files": "source"
+  },
+  {
+   "id": "glibc-macro",
+   "pattern": "\\b__GLIBC__\\b|\\b__GLIBC_MINOR__\\b|\\b__gnu_linux__\\b",
+   "severity": "warning",
+   "title": "code gated on glibc/Linux macros takes the other branch on QNX",
+   "qnx": "Add an explicit `defined(__QNX__)` branch; define _QNX_SOURCE to expose QNX APIs.",
+   "docs": "https://www.qnx.com/developers/docs/qnxeverywhere/com.qnx.doc.qpg/topic/port_Source_code.html",
+   "files": "source"
+  },
+  {
+   "id": "sysmacros",
+   "pattern": "<sys/sysmacros\\.h>|\\b(major|minor|makedev)\\s*\\(",
+   "severity": "warning",
+   "title": "major()/minor()/makedev() may be absent; QNX device numbers differ",
+   "qnx": "Guard it; QNX encodes devices differently.",
+   "docs": "",
+   "files": "source"
+  },
+  {
+   "id": "endian",
+   "pattern": "<byteswap\\.h>|\\bbswap_(16|32|64)\\s*\\(",
+   "severity": "warning",
+   "title": "glibc <byteswap.h> may be absent",
+   "qnx": "Use <gulliver.h> ENDIAN_SWAP16/32/64 or __builtin_bswap*.",
+   "docs": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/e/endian_swap16.html",
+   "files": "source"
+  },
+  {
+   "id": "termios2",
+   "pattern": "\\bTCGETS2\\b|\\bTCSETS2\\b|\\btermios2\\b|\\bBOTHER\\b",
+   "severity": "warning",
+   "title": "Linux termios2 ioctls are absent",
+   "qnx": "Use standard termios (tcgetattr/cfsetspeed).",
+   "docs": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/c/cfmakeraw.html",
+   "files": "source"
+  },
+  {
+   "id": "big-stack",
+   "pattern": "\\b(char|uint8_t|int|double)\\s+\\w+\\s*\\[\\s*(\\d{6,}|\\d+\\s*\\*\\s*1024\\s*\\*\\s*1024)\\s*\\]",
+   "severity": "warning",
+   "title": "large stack array: QNX's default thread stack is far smaller than Linux's 8 MB",
+   "qnx": "Move to the heap or link with -Wl,-z,stack-size,8388608.",
+   "docs": "https://www.qnx.com/developers/docs/qnxeverywhere/com.qnx.doc.qpg/topic/sysarch_Issues.html",
+   "files": "source"
+  },
+  {
+   "id": "open-dir",
+   "pattern": "\\bopen(at)?\\s*\\([^)]*O_DIRECTORY",
+   "severity": "info",
+   "title": "open() on a directory",
+   "qnx": "On QNX, opening a directory requires O_DIRECTORY (good, it's here).",
+   "docs": "https://www.qnx.com/developers/docs/qnxeverywhere/com.qnx.doc.qpg/topic/sysarch_Issues.html",
+   "files": "source"
+  },
+  {
+   "id": "gethostbyname",
+   "pattern": "\\bgethostbyname2?\\s*\\(|\\bgethostbyaddr\\s*\\(",
+   "severity": "warning",
+   "title": "gethostbyname() family is deprecated in io-sock",
+   "qnx": "Use getaddrinfo()/getnameinfo().",
+   "docs": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.qnxsdp.migration/topic/migrate_app.html",
+   "files": "source"
+  },
+  {
+   "id": "fork",
+   "pattern": "\\bv?fork\\s*\\(\\s*\\)",
+   "severity": "info",
+   "title": "fork()/vfork() work but spawn is preferred on QNX",
+   "qnx": "Consider posix_spawn()/spawn*() (QNX Porting Guide).",
+   "docs": "https://www.qnx.com/developers/docs/qnxeverywhere/com.qnx.doc.qpg/topic/porting_Deep_analysis.html",
+   "files": "source"
+  },
+  {
+   "id": "nosignal",
+   "pattern": "\\bMSG_NOSIGNAL\\b|\\bSO_REUSEPORT\\b",
+   "severity": "info",
+   "title": "MSG_NOSIGNAL / SO_REUSEPORT: expected via FreeBSD-based io-sock, not documented",
+   "qnx": "Check $QNX_TARGET/usr/include/sys/socket.h; SO_NOSIGPIPE is the BSD alternative.",
+   "docs": "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.io_sock/topic/socket_api.html",
+   "files": "source"
+  },
+  {
+   "id": "link-socket",
+   "pattern": "#\\s*include\\s*<sys/socket\\.h>",
+   "severity": "info",
+   "title": "networking code: QNX needs libsocket",
+   "qnx": "Add -lsocket (shared only; no libsocket.a) when CMAKE_SYSTEM_NAME is QNX.",
+   "docs": "https://www.qnx.com/developers/docs/qnxeverywhere/com.qnx.doc.qpg/topic/port_CMake.html",
+   "files": "source"
+  },
+  {
+   "id": "link-rt-dl",
+   "pattern": "(?<![\\w-])-l(rt|dl|pthread|anl|resolv|crypt)\\b|\\b(rt|dl|pthread|anl)\\b(?=[^\\n]*\\b(target_link_libraries|LIBS|LDLIBS)\\b)|\\btarget_link_libraries\\([^)]*\\b(rt|dl|pthread)\\b",
+   "severity": "warning",
+   "title": "Linux-only link libraries",
+   "qnx": "QNX folds rt/dl/pthread into libc: drop -lrt/-ldl/-lpthread for QNX (keep -lm; add -lsocket for networking).",
+   "docs": "https://www.qnx.com/developers/docs/qnxeverywhere/com.qnx.doc.qpg/topic/port_Make.html",
+   "files": "build"
+  },
+  {
+   "id": "cmake-linux-check",
+   "pattern": "CMAKE_SYSTEM_NAME\\s+(STREQUAL|MATCHES)\\s+\\\"?Linux|\\bif\\s*\\(\\s*(UNIX\\s+AND\\s+NOT\\s+APPLE|LINUX|CMAKE_HOST_LINUX)\\b",
+   "severity": "info",
+   "title": "build logic keyed on Linux",
+   "qnx": "Add an `if(QNX)` / CMAKE_SYSTEM_NAME STREQUAL \"QNX\" branch.",
+   "docs": "https://www.qnx.com/developers/docs/qnxeverywhere/com.qnx.doc.qpg/topic/port_CMake.html",
+   "files": "build"
+  }
+ ]
+}

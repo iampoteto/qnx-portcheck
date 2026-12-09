@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qnx-portcheck"
+version = "0.1.0"
+description = "Port Linux C/C++ to QNX 8.0 with a coding agent: scanner, MCP server and QEMU test loop"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+mcp = ["mcp>=1.2"]
+
+[project.scripts]
+qnx-portcheck = "qnx_portcheck.cli:main"
+qnx-port-mcp = "qnx_portcheck.mcp_server:main"
+
+[tool.setuptools]
+packages = ["qnx_portcheck"]
+
+[tool.setuptools.package-data]
+qnx_portcheck = ["rules.json", "cmake/*.cmake"]
